@@ -14,6 +14,7 @@ type ShadowsocksInboundOptions struct {
 type ShadowsocksUser struct {
 	Name     string `json:"name,omitempty"`
 	Password string `json:"password"`
+	InboundUserLimitOptions
 }
 
 type ShadowsocksDestination struct {

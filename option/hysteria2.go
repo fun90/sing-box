@@ -113,6 +113,7 @@ func (o Hysteria2Obfs) DescribeSchema(builder schema.Builder) (*schema.Node, err
 type Hysteria2User struct {
 	Name     string `json:"name,omitempty"`
 	Password string `json:"password,omitempty"`
+	InboundUserLimitOptions
 }
 
 type _Hysteria2Masquerade struct {

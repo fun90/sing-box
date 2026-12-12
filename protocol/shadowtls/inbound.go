@@ -78,7 +78,7 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 		Version:  options.Version,
 		Password: options.Password,
 		Users: common.Map(options.Users, func(it option.ShadowTLSUser) shadowtls.User {
-			return shadowtls.User(it)
+			return shadowtls.User{Name: it.Name, Password: it.Password}
 		}),
 		Handshake: shadowtls.HandshakeConfig{
 			Server: options.Handshake.ServerOptions.Build(),

@@ -70,6 +70,7 @@ func (w WildcardSNI) DescribeSchema(builder schema.Builder) (*schema.Node, error
 type ShadowTLSUser struct {
 	Name     string `json:"name,omitempty"`
 	Password string `json:"password,omitempty"`
+	InboundUserLimitOptions
 }
 
 type ShadowTLSHandshakeOptions struct {

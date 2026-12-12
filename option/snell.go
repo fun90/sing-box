@@ -135,6 +135,7 @@ type SnellObfsServerOptions struct {
 type SnellUser struct {
 	Name    string `json:"name,omitempty"`
 	UserKey string `json:"userkey"`
+	InboundUserLimitOptions
 }
 
 type SnellObfsClientOptions struct {

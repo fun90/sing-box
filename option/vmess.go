@@ -12,6 +12,7 @@ type VMessUser struct {
 	Name    string `json:"name,omitempty"`
 	UUID    string `json:"uuid"`
 	AlterId int    `json:"alterId,omitempty"`
+	InboundUserLimitOptions
 }
 
 type VMessOutboundOptions struct {
