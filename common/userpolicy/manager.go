@@ -15,6 +15,7 @@ package userpolicy
 import (
 	"context"
 	"net"
+	"time"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/accountquota"
@@ -38,9 +39,16 @@ type rateContextKey struct{}
 type Manager struct {
 	logger log.ContextLogger
 	// policies: 入站 tag → 用户名 → 策略；构建后只读，无需加锁。
-	policies map[string]map[string]*policy
-	guard    *accountquota.Guard
+	policies  map[string]map[string]*policy
+	guard     *accountquota.Guard
+	rejectLog *rejectLogLimiter
 }
+
+// 拒绝类别，用作拒绝日志限频的键，必须是固定枚举。
+const (
+	rejectGlobal    = "global"
+	rejectNodeLocal = "node-local limit"
+)
 
 var _ adapter.LifecycleService = (*Manager)(nil)
 
@@ -59,9 +67,10 @@ func NewManager(logger log.ContextLogger, inbounds []option.Inbound) (*Manager, 
 		}
 	}
 	return &Manager{
-		logger:   logger,
-		policies: policies,
-		guard:    accountquota.NewGuard("", logger),
+		logger:    logger,
+		policies:  policies,
+		guard:     accountquota.NewGuard("", logger),
+		rejectLog: newRejectLogLimiter(rejectLogInterval),
 	}, nil
 }
 
@@ -128,7 +137,7 @@ func (m *Manager) admit(ctx context.Context, metadata *adapter.InboundContext, o
 		return ctx, onClose, nil
 	}
 	if blocked, reason := m.guard.Blocked(metadata.User); blocked {
-		return ctx, onClose, m.reject(ctx, metadata.User, "global "+reason)
+		return ctx, onClose, m.reject(ctx, metadata, rejectGlobal, reason)
 	}
 	userPolicy := m.policies[metadata.Inbound][metadata.User]
 	if userPolicy == nil {
@@ -137,7 +146,7 @@ func (m *Manager) admit(ctx context.Context, metadata *adapter.InboundContext, o
 	if limiter := userPolicy.conn; limiter != nil {
 		ip := metadata.Source.AddrString()
 		if !limiter.Acquire(ip) {
-			return ctx, onClose, m.reject(ctx, metadata.User, "node-local limit")
+			return ctx, onClose, m.reject(ctx, metadata, rejectNodeLocal, "")
 		}
 		onClose = N.AppendClose(onClose, N.OnceClose(func(error) {
 			limiter.Release(ip)
@@ -149,8 +158,20 @@ func (m *Manager) admit(ctx context.Context, metadata *adapter.InboundContext, o
 	return ctx, onClose, nil
 }
 
-func (m *Manager) reject(ctx context.Context, user string, reason string) error {
-	m.logger.WarnContext(ctx, "[", user, "] connection rejected: ", reason)
+// reject 生成拒绝错误，并按 (用户, 类别) 限频输出 warn 日志；detail 是可变的补充说明。
+func (m *Manager) reject(ctx context.Context, metadata *adapter.InboundContext, category string, detail string) error {
+	reason := category
+	if detail != "" {
+		reason += " " + detail
+	}
+	if ok, suppressed := m.rejectLog.allow(metadata.User, category, time.Now()); ok {
+		if suppressed > 0 {
+			m.logger.WarnContext(ctx, "[", metadata.User, "] connection rejected: ", reason, " from ", metadata.Source.AddrString(),
+				" (", suppressed, " similar rejections suppressed since last report)")
+		} else {
+			m.logger.WarnContext(ctx, "[", metadata.User, "] connection rejected: ", reason, " from ", metadata.Source.AddrString())
+		}
+	}
 	return E.New("connection limit exceeded: ", reason)
 }
 
