@@ -150,7 +150,7 @@ func (m *Manager) admit(ctx context.Context, metadata *adapter.InboundContext, o
 }
 
 func (m *Manager) reject(ctx context.Context, user string, reason string) error {
-	m.logger.InfoContext(ctx, "[", user, "] connection rejected: ", reason)
+	m.logger.WarnContext(ctx, "[", user, "] connection rejected: ", reason)
 	return E.New("connection limit exceeded: ", reason)
 }
 

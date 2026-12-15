@@ -36,7 +36,7 @@ func (c *rateLimitedConn) Read(b []byte) (n int, err error) {
 }
 
 func (c *rateLimitedConn) Write(b []byte) (n int, err error) {
-	if c.download == nil {
+	if c.download == nil || len(b) == 0 {
 		return c.Conn.Write(b)
 	}
 	total := 0

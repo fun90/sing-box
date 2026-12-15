@@ -26,9 +26,16 @@ func TestNewLimiterBurst(t *testing.T) {
 type fakeConn struct {
 	net.Conn
 	closedWrite bool
+	emptyWrites int
 }
 
 func (c *fakeConn) CloseWrite() error { c.closedWrite = true; return nil }
+func (c *fakeConn) Write(b []byte) (int, error) {
+	if len(b) == 0 {
+		c.emptyWrites++
+	}
+	return len(b), nil
+}
 
 func TestWrapConnPassthrough(t *testing.T) {
 	inner := &fakeConn{}
@@ -41,6 +48,12 @@ func TestWrapConnPassthrough(t *testing.T) {
 	}
 	if conn.(N.ReaderWithUpstream).ReaderReplaceable() {
 		t.Fatal("limiter must not be unwrapped")
+	}
+	if _, err := conn.Write(nil); err != nil {
+		t.Fatalf("empty write failed: %v", err)
+	}
+	if inner.emptyWrites != 1 {
+		t.Fatalf("empty write not forwarded: got %d, want 1", inner.emptyWrites)
 	}
 	_ = N.CloseWrite(conn)
 	if !inner.closedWrite {
